@@ -8,6 +8,7 @@
 		SYMBOL_SAMPLE_SPACING_PX
 	} from '$lib/geojson';
 	import { RenderQueue } from '$lib/renderer';
+	import { resolveSpriteUrl } from '$lib/mapboxUrl';
 	import LayerBar from '$lib/components/LayerBar.svelte';
 	import DataConfigModal from '$lib/components/DataConfigModal.svelte';
 	import BackgroundSwatch from '$lib/components/BackgroundSwatch.svelte';
@@ -59,6 +60,12 @@
 		typeof styleStore.current?.sprite === 'string' ? styleStore.current.sprite : undefined
 	);
 
+	// The sprite viewer fetches the PNG itself, so mapbox:// needs resolving
+	// to a real URL first (Mapbox GL resolves it on its own when rendering).
+	let spriteViewUrl = $derived(
+		sprite ? resolveSpriteUrl(sprite, styleStore.mapboxToken) : undefined
+	);
+
 	// Ticks align with the actual sample points (every 2 zoom levels).
 	const zoomTicks = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22];
 
@@ -80,7 +87,7 @@
 <header class="page-header">
 	<h2>Symbol Layers <span class="count">({symbolLayers.length})</span></h2>
 	<div class="header-actions">
-		<SpriteViewerModal {sprite} />
+		<SpriteViewerModal sprite={spriteViewUrl} />
 		<DataConfigModal layerType="symbol" />
 	</div>
 </header>

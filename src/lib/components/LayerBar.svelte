@@ -2,6 +2,7 @@
 	import type { FeatureCollection } from 'geojson';
 	import type { RenderQueue } from '$lib/renderer';
 	import { getCachedRender, setCachedRender, renderCacheKey } from '$lib/renderCache';
+	import { styleStore } from '$lib/styleStore.svelte';
 
 	let {
 		layerId,
@@ -47,6 +48,8 @@
 		const currentGeojson = geojson;
 		const generation = ++renderGeneration;
 		const width = container?.clientWidth || 800;
+		const renderer = styleStore.renderer;
+		const accessToken = styleStore.mapboxToken;
 
 		const cacheKey = renderCacheKey({
 			layerType,
@@ -55,6 +58,7 @@
 			geojson: currentGeojson,
 			glyphs,
 			sprite,
+			renderer,
 			width,
 			height
 		});
@@ -78,6 +82,8 @@
 				geojson: currentGeojson,
 				glyphs,
 				sprite,
+				renderer,
+				accessToken,
 				width,
 				height
 			})

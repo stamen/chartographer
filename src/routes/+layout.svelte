@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { styleStore } from '$lib/styleStore.svelte';
 	import StyleDropzone from '$lib/components/StyleDropzone.svelte';
+	import MapboxTokenPrompt from '$lib/components/MapboxTokenPrompt.svelte';
+	import { afterNavigate, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
+	import type { RendererKind } from '$lib/styleValidation';
 	// MapLibre's default CSS must be loaded once globally so its canvas and
 	// popup styles are available to every LayerBar instance on the page.
 	import 'maplibre-gl/dist/maplibre-gl.css';
@@ -9,13 +13,39 @@
 
 	// Derived bool — drives whether we show the app shell or the drop-zone overlay.
 	let hasStyle = $derived(styleStore.current !== null);
+
+	// Keep the Mapbox token mirrored in the URL hash (#token=…). Plain nav
+	// links drop the hash, so it's re-applied after every navigation too.
+	// replaceState() can't be called before the router has initialized —
+	// the first afterNavigate marks that point.
+	let routerReady = $state(false);
+
+	function syncTokenHash() {
+		const token = styleStore.mapboxToken;
+		const hash = token ? `#token=${encodeURIComponent(token)}` : '';
+		if (location.hash === hash) return;
+		replaceState(`${location.pathname}${location.search}${hash}`, page.state);
+	}
+
+	afterNavigate(() => {
+		routerReady = true;
+		syncTokenHash();
+	});
+
+	$effect(() => {
+		void styleStore.mapboxToken;
+		if (routerReady) syncTokenHash();
+	});
 </script>
 
 <svelte:head>
 	<title>Chartographer</title>
 </svelte:head>
 
-{#if hasStyle}
+{#if hasStyle && styleStore.phase === 'needs-token'}
+	<!-- ── Mapbox style with no token yet — nothing renders until one is entered ── -->
+	<MapboxTokenPrompt />
+{:else if hasStyle}
 	<!-- ── App shell (shown once a style is loaded) ── -->
 	<div class="app">
 		<nav>
@@ -23,12 +53,38 @@
 			<a href="/fills">Fills</a>
 			<a href="/lines">Lines</a>
 			<a href="/symbols">Symbols</a>
+			<!-- Defaults to the renderer validation picked; switching reloads the
+			     style from scratch in the chosen one. -->
+			<select
+				class="renderer"
+				aria-label="Renderer"
+				title="Renderer (auto-detected: {styleStore.detectedRenderer === 'mapbox'
+					? 'Mapbox GL'
+					: 'MapLibre'})"
+				value={styleStore.renderer}
+				onchange={(e) =>
+					styleStore.setRenderer((e.currentTarget as HTMLSelectElement).value as RendererKind)}
+			>
+				<option value="maplibre">MapLibre</option>
+				<option value="mapbox">Mapbox GL</option>
+			</select>
 			<!-- Unload the style and return to the drop-zone screen -->
 			<button class="unload" onclick={() => styleStore.clear()}>✕ Unload style</button>
 		</nav>
 
 		<main>
-			{@render children()}
+			{#if styleStore.phase === 'checking'}
+				<p class="checking">Checking sprite and fonts…</p>
+			{:else}
+				{#if styleStore.warnings.length > 0}
+					<ul class="warnings" role="status">
+						{#each styleStore.warnings as warning}
+							<li>⚠ {warning}</li>
+						{/each}
+					</ul>
+				{/if}
+				{@render children()}
+			{/if}
 		</main>
 	</div>
 {:else}
@@ -88,6 +144,21 @@
 			}
 		}
 
+		.renderer {
+			font: inherit;
+			font-size: 11px;
+			color: #666;
+			background: #fff;
+			border: 1px solid #e0e0e0;
+			border-radius: 10px;
+			padding: 1px 4px 1px 8px;
+			cursor: pointer;
+
+			&:hover {
+				border-color: #4a6cf7;
+			}
+		}
+
 		.unload {
 			margin-left: auto;
 			border: none;
@@ -105,5 +176,26 @@
 	main {
 		padding: 20px 16px;
 		flex: 1;
+	}
+
+	.checking {
+		color: #666;
+		font-size: 13px;
+	}
+
+	.warnings {
+		list-style: none;
+		margin: 0 0 16px;
+		padding: 8px 12px;
+		background: #fff8e1;
+		border: 1px solid #f0d58c;
+		border-radius: 4px;
+		font-size: 12px;
+		color: #6b5200;
+		overflow-wrap: anywhere;
+
+		li + li {
+			margin-top: 4px;
+		}
 	}
 </style>

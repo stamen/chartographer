@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { styleStore } from '$lib/styleStore.svelte';
+	import { StyleValidationError } from '$lib/styleValidation';
 
 	// ---------------------------------------------------------------------------
 	// StyleDropzone
@@ -10,6 +11,8 @@
 
 	let isDragging = $state(false);
 	let errorMessage = $state<string | null>(null);
+	let validationErrors = $state<{ maplibre: string[]; mapbox: string[] } | null>(null);
+	const MAX_SHOWN_ERRORS = 5;
 
 	function handleDragOver(e: DragEvent) {
 		e.preventDefault();
@@ -36,9 +39,16 @@
 
 	async function loadFile(file: File) {
 		const text = await file.text();
+		errorMessage = null;
+		validationErrors = null;
 		try {
 			styleStore.loadFromJSON(text);
-		} catch {
+		} catch (err) {
+			if (err instanceof StyleValidationError) {
+				errorMessage = 'This style is not valid for MapLibre or Mapbox.';
+				validationErrors = { maplibre: err.maplibreErrors, mapbox: err.mapboxErrors };
+				return;
+			}
 			errorMessage = 'Could not parse that file — make sure it is a valid Mapbox/Maplibre style JSON.';
 		}
 	}
@@ -56,10 +66,26 @@
 >
 	<div class="inner">
 		<h1 class="title">Chartographer</h1>
-		<p class="subtitle">Drop a Maplibre style JSON to get started</p>
+		<p class="subtitle">Drop a MapLibre or Mapbox style JSON to get started</p>
 
 		{#if errorMessage}
 			<p class="error">{errorMessage}</p>
+		{/if}
+
+		{#if validationErrors}
+			<div class="validation-errors">
+				{#each [['MapLibre', validationErrors.maplibre], ['Mapbox', validationErrors.mapbox]] as [name, errors]}
+					<h3>{name} ({errors.length})</h3>
+					<ul>
+						{#each (errors as string[]).slice(0, MAX_SHOWN_ERRORS) as error}
+							<li>{error}</li>
+						{/each}
+						{#if errors.length > MAX_SHOWN_ERRORS}
+							<li class="more">…and {errors.length - MAX_SHOWN_ERRORS} more</li>
+						{/if}
+					</ul>
+				{/each}
+			</div>
 		{/if}
 
 		<!-- Hidden file input — the label acts as the visible button -->
@@ -112,6 +138,37 @@
 		color: #c0392b;
 		font-size: 0.9rem;
 		margin-bottom: 1rem;
+	}
+
+	.validation-errors {
+		text-align: left;
+		max-width: 560px;
+		max-height: 40vh;
+		overflow: auto;
+		margin: 0 auto 1.5rem;
+		padding: 8px 12px;
+		background: #fff;
+		border: 1px solid #e8c4c0;
+		border-radius: 4px;
+		font-size: 12px;
+		overflow-wrap: anywhere;
+
+		h3 {
+			font-size: 12px;
+			margin: 8px 0 4px;
+		}
+
+		ul {
+			margin: 0;
+			padding-left: 18px;
+			font-family: ui-monospace, monospace;
+			color: #444;
+		}
+
+		.more {
+			list-style: none;
+			color: #888;
+		}
 	}
 
 	.browse-btn {

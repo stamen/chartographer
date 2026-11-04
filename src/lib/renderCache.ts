@@ -18,6 +18,7 @@ interface CacheableJob {
 	geojson: unknown;
 	glyphs?: string;
 	sprite?: string;
+	renderer: 'maplibre' | 'mapbox';
 	width: number;
 	height: number;
 }

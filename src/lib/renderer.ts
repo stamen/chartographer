@@ -1,10 +1,13 @@
 import type { FeatureCollection } from 'geojson';
+import type { Map as MaplibreMap } from 'maplibre-gl';
+import type { RendererKind } from './styleValidation';
 
 // ---------------------------------------------------------------------------
-// Shared MapLibre renderer
+// Shared map renderer
 //
-// Each page (fills, lines) uses one RenderQueue — a single hidden MapLibre
-// map with preserveDrawingBuffer:true. Layers are rendered sequentially:
+// Each page (fills, lines) uses one RenderQueue — a single hidden map
+// (MapLibre or Mapbox GL, per the job's `renderer` — see styleValidation.ts)
+// with preserveDrawingBuffer:true. Layers are rendered sequentially:
 // swap the style layer, wait for idle, capture canvas.toDataURL(), resolve.
 //
 // This keeps the WebGL context count to one per page regardless of how many
@@ -26,6 +29,9 @@ interface RenderJob {
 	// resolve real glyphs/sprite icons. Undefined for fill/line jobs.
 	glyphs?: string;
 	sprite?: string;
+	renderer: RendererKind;
+	// Only used by the Mapbox renderer (resolves mapbox:// URLs).
+	accessToken?: string | null;
 	width: number;
 	height: number;
 	resolve: (dataUrl: string) => void;
@@ -52,17 +58,33 @@ function isExpressionValue(value: unknown): boolean {
 	return Array.isArray(value) && typeof value[0] === 'string';
 }
 
+/** Whether any of `keys` switches between expression and plain/absent. */
+function changesShape(
+	keys: Iterable<string>,
+	prev: Record<string, unknown>,
+	next: Record<string, unknown>
+): boolean {
+	for (const key of keys) {
+		if (isExpressionValue(prev[key]) !== isExpressionValue(next[key])) return true;
+	}
+	return false;
+}
+
 export class RenderQueue {
 	private queue: RenderJob[] = [];
 	private busy = false;
-	private map: import('maplibre-gl').Map | null = null;
+	// Typed as MapLibre's Map for both renderers — every method used here
+	// exists with the same signature on Mapbox GL's Map too.
+	private map: MaplibreMap | null = null;
 	private container: HTMLDivElement | null = null;
 	private mapWidth = 0;
 	private mapHeight = 0;
 	private prevPaint: Record<string, unknown> = {};
 	private prevLayout: Record<string, unknown> = {};
-	private prevGlyphs: string | undefined;
-	private prevSprite: string | undefined;
+	// Map-level settings: changing any of these rebuilds the map from
+	// scratch (they only change when a different style or token is loaded,
+	// so this is rare and cheaper than per-renderer in-place update paths).
+	private mapKey: string | null = null;
 
 	enqueue(job: Omit<RenderJob, 'resolve' | 'reject'>): Promise<string> {
 		return new Promise((resolve, reject) => {
@@ -86,7 +108,9 @@ export class RenderQueue {
 	}
 
 	private async renderOne(job: RenderJob): Promise<string> {
-		const maplibre = await import('maplibre-gl');
+		const mapKey = JSON.stringify([job.renderer, job.accessToken, job.glyphs, job.sprite]);
+		if (this.map && mapKey !== this.mapKey) this.destroy();
+		this.mapKey = mapKey;
 
 		const needsResize = job.width !== this.mapWidth || job.height !== this.mapHeight;
 
@@ -107,38 +131,63 @@ export class RenderQueue {
 
 			const fitZoom = Math.log2(job.width / 512);
 
-			this.map = new maplibre.Map({
-				container: this.container,
-				style: {
-					version: 8,
-					// MapLibre's style validation rejects an explicit
-					// `undefined` value for these — they must be either a
-					// real string or the key absent entirely (fill/line jobs
-					// never set them).
-					...(job.glyphs !== undefined ? { glyphs: job.glyphs } : {}),
-					...(job.sprite !== undefined ? { sprite: job.sprite } : {}),
-					sources: {
-						'zoom-segments': { type: 'geojson', data: job.geojson }
-					},
-					layers: [
-						{
-							id: '__layer__',
-							type: job.layerType,
-							source: 'zoom-segments',
-							layout: job.layout as never,
-							paint: job.paint as never
-						}
-					]
+			const style = {
+				version: 8 as const,
+				// Style validation rejects an explicit `undefined` value for
+				// these — they must be either a real string or the key absent
+				// entirely (fill/line jobs never set them).
+				...(job.glyphs !== undefined ? { glyphs: job.glyphs } : {}),
+				...(job.sprite !== undefined ? { sprite: job.sprite } : {}),
+				sources: {
+					'zoom-segments': { type: 'geojson' as const, data: job.geojson }
 				},
-				center: [0, 0],
+				layers: [
+					{
+						id: '__layer__',
+						type: job.layerType,
+						source: 'zoom-segments',
+						layout: job.layout as never,
+						paint: job.paint as never
+					}
+				]
+			};
+
+			const common = {
+				container: this.container,
+				center: [0, 0] as [number, number],
 				zoom: fitZoom,
 				renderWorldCopies: false,
 				interactive: false,
-				attributionControl: false,
-				// preserveDrawingBuffer is required for toDataURL() after the frame.
-				// In MapLibre v5 this moved under canvasContextAttributes.
-				canvasContextAttributes: { preserveDrawingBuffer: true }
-			});
+				attributionControl: false as const
+			};
+
+			if (job.renderer === 'mapbox') {
+				const [{ default: mapboxgl }] = await Promise.all([
+					import('mapbox-gl'),
+					// Only to silence Mapbox GL's "missing CSS" console warning —
+					// these maps are hidden, so the styles themselves don't matter.
+					import('mapbox-gl/dist/mapbox-gl.css')
+				]);
+				this.map = new mapboxgl.Map({
+					...common,
+					style: style as never,
+					accessToken: job.accessToken ?? undefined,
+					// Mapbox GL v3 defaults to a globe at low zooms — our
+					// synthetic geometry is laid out in flat Web Mercator.
+					projection: 'mercator',
+					// Required for toDataURL() after the frame.
+					preserveDrawingBuffer: true
+				}) as unknown as MaplibreMap;
+			} else {
+				const maplibre = await import('maplibre-gl');
+				this.map = new maplibre.Map({
+					...common,
+					style: style as never,
+					// preserveDrawingBuffer is required for toDataURL() after the frame.
+					// In MapLibre v5 this moved under canvasContextAttributes.
+					canvasContextAttributes: { preserveDrawingBuffer: true }
+				});
+			}
 
 			await new Promise<void>((res, rej) => {
 				this.map!.once('load', () => res());
@@ -160,15 +209,31 @@ export class RenderQueue {
 				job.geojson
 			);
 
-			// Only relevant for symbol layers, and only actually changes when
-			// a different style is loaded on the same page (glyphs/sprite are
-			// shared across every layer on a page, unlike per-layer paint).
-			if (job.glyphs !== this.prevGlyphs) this.map.setGlyphs(job.glyphs ?? null);
-			if (job.sprite !== this.prevSprite) this.map.setSprite(job.sprite ?? null);
+			// A previous job's layer can be missing entirely — the renderer
+			// refuses to add a layer whose paint/layout fails its validation
+			// (e.g. Mapbox rejecting a zoom-rewritten fill-translate). Updating
+			// it in place would then silently draw nothing for every later job.
+			const layerMissing = !this.map.getLayer('__layer__');
 
-			const needsRecreate = CROSS_FADED_PAINT_PROPS.some(
-				(key) => isExpressionValue(this.prevPaint[key]) !== isExpressionValue(job.paint[key])
-			);
+			// Mapbox GL has the CROSS_FADED_PAINT_PROPS problem for EVERY
+			// property: switching e.g. fill-color from a data-driven
+			// expression to a constant in place leaves a stale uniform binder,
+			// and the next frame throws reading an undefined color. So there,
+			// any property changing shape forces a recreate.
+			const needsRecreate =
+				layerMissing ||
+				(job.renderer === 'mapbox'
+					? changesShape(
+							new Set([...Object.keys(this.prevPaint), ...Object.keys(job.paint)]),
+							this.prevPaint,
+							job.paint
+						) ||
+						changesShape(
+							new Set([...Object.keys(this.prevLayout), ...Object.keys(job.layout)]),
+							this.prevLayout,
+							job.layout
+						)
+					: changesShape(CROSS_FADED_PAINT_PROPS, this.prevPaint, job.paint));
 
 			if (needsRecreate) {
 				// Let the setData() mutation above fully settle before tearing
@@ -178,8 +243,8 @@ export class RenderQueue {
 				await this.waitIdle();
 
 				// See CROSS_FADED_PAINT_PROPS above — mutating in place here
-				// permanently corrupts this layer's render state in MapLibre.
-				this.map.removeLayer('__layer__');
+				// permanently corrupts this layer's render state.
+				if (!layerMissing) this.map.removeLayer('__layer__');
 				this.map.addLayer({
 					id: '__layer__',
 					type: job.layerType,
@@ -220,8 +285,6 @@ export class RenderQueue {
 
 		this.prevPaint = job.paint;
 		this.prevLayout = job.layout;
-		this.prevGlyphs = job.glyphs;
-		this.prevSprite = job.sprite;
 
 		await this.waitIdle();
 
@@ -236,6 +299,12 @@ export class RenderQueue {
 				res();
 			});
 			this.map!.once('error', onError);
+			// Guarantee a fresh frame (and so a fresh 'idle') after the
+			// listeners above exist. Mapbox GL fires 'load' and 'idle'
+			// back-to-back in the same frame, so after awaiting 'load' the
+			// initial 'idle' has already passed — without this we'd wait on
+			// it forever.
+			this.map!.triggerRepaint();
 		});
 	}
 
@@ -244,6 +313,9 @@ export class RenderQueue {
 		this.container?.remove();
 		this.map = null;
 		this.container = null;
+		this.mapKey = null;
+		this.prevPaint = {};
+		this.prevLayout = {};
 		this.mapWidth = 0;
 		this.mapHeight = 0;
 	}

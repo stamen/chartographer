@@ -3,6 +3,7 @@
 	import { RenderQueue } from '$lib/renderer';
 	import { buildFillGeoJSON } from '$lib/geojson';
 	import { getCachedRender, setCachedRender, renderCacheKey } from '$lib/renderCache';
+	import { styleStore } from '$lib/styleStore.svelte';
 
 	// ---------------------------------------------------------------------------
 	// Renders the style's background layer ONCE as a small horizontal swatch
@@ -49,6 +50,8 @@
 			paint,
 			layout: {},
 			geojson: buildFillGeoJSON(),
+			renderer: styleStore.renderer,
+			accessToken: styleStore.mapboxToken,
 			width: SWATCH_WIDTH,
 			height: SWATCH_HEIGHT
 		};
