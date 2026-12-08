@@ -15,7 +15,11 @@
 		sprite,
 		mapWidth,
 		label = layerId,
-		queue
+		queue,
+		priority = false,
+		expanded,
+		onLabelClick,
+		indent = false
 	}: {
 		layerId: string;
 		layerType: 'fill' | 'line' | 'symbol';
@@ -31,6 +35,14 @@
 		mapWidth?: number;
 		label?: string;
 		queue: RenderQueue;
+		// Render ahead of normal bars (see RenderQueue.enqueue).
+		priority?: boolean;
+		// When onLabelClick is set, the label becomes a toggle button with a
+		// caret reflecting `expanded` (see LayerVariants.svelte).
+		expanded?: boolean;
+		onLabelClick?: () => void;
+		// Visually nests the label under a parent bar (variant rows).
+		indent?: boolean;
 	} = $props();
 
 	let container = $state<HTMLDivElement | undefined>(undefined);
@@ -86,7 +98,7 @@
 				accessToken,
 				width,
 				height
-			})
+			}, priority)
 			.then((url) => {
 				setCachedRender(cacheKey, url);
 				if (generation !== renderGeneration) return;
@@ -100,7 +112,18 @@
 </script>
 
 <div class="layer-bar" style="--bar-height: {height}px">
-	<div class="label" title={label}>{label}</div>
+	{#if onLabelClick}
+		<button class="label toggle" title={label} onclick={onLabelClick} aria-expanded={expanded}>
+			<span class="caret">{expanded ? '▾' : '▸'}</span>
+			<span class="text">{label}</span>
+		</button>
+	{:else}
+		<!-- expanded is set (but no click handler) on pages with expandable
+		     layers — keep the caret's space so names line up. -->
+		<div class="label" class:indent class:caret-space={expanded !== undefined} title={label}>
+			<span class="text">{label}</span>
+		</div>
+	{/if}
 
 	<div
 		class="map-container"
@@ -147,6 +170,45 @@
 		left: 0;
 		z-index: 2;
 		background: #fff;
+
+		.text {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		&.caret-space {
+			padding-left: 14px;
+			box-sizing: border-box;
+		}
+
+		&.indent {
+			padding-left: 16px;
+			box-sizing: border-box;
+			color: #777;
+		}
+	}
+
+	.toggle {
+		border: none;
+		padding: 0;
+		margin: 0;
+		text-align: left;
+		cursor: pointer;
+		gap: 4px;
+
+		.caret {
+			flex-shrink: 0;
+			width: 10px;
+			color: #999;
+		}
+
+		&:hover {
+			color: #4a6cf7;
+
+			.caret {
+				color: #4a6cf7;
+			}
+		}
 	}
 
 	.map-container {

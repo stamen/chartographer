@@ -9,7 +9,17 @@
       "id": "land",
       "type": "background",
       "paint": {
-        "background-color": ["interpolate", ["linear"], ["zoom"], 0, "#fafafa", 10, "#cccccc", 22, "#333333"]
+        "background-color": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          0,
+          "#fafafa",
+          10,
+          "#cccccc",
+          22,
+          "#333333"
+        ]
       }
     },
     {
@@ -27,7 +37,17 @@
       "source": "dummy",
       "source-layer": "land",
       "paint": {
-        "fill-color": ["interpolate", ["linear"], ["zoom"], 0, "#f7fbff", 10, "#2171b5", 22, "#08306b"]
+        "fill-color": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          0,
+          "#f7fbff",
+          10,
+          "#2171b5",
+          22,
+          "#08306b"
+        ]
       }
     },
     {
@@ -36,7 +56,17 @@
       "source": "dummy",
       "source-layer": "land",
       "paint": {
-        "fill-color": ["step", ["zoom"], "#ffffcc", 6, "#a1dab4", 12, "#41b6c4", 18, "#225ea8"]
+        "fill-color": [
+          "step",
+          ["zoom"],
+          "#ffffcc",
+          6,
+          "#a1dab4",
+          12,
+          "#41b6c4",
+          18,
+          "#225ea8"
+        ]
       }
     },
     {
@@ -45,7 +75,14 @@
       "source": "dummy",
       "source-layer": "land",
       "paint": {
-        "fill-color": ["match", ["get", "class"], "primary", "#e41a1c", "secondary", "#377eb8", "#999999"]
+        "fill-color": [
+          "case",
+          ["!=", ["get", "class"], "primary"],
+          "#e41a1c",
+          ["!=", ["get", "class"], "secondary"],
+          "#377eb8",
+          "#999999"
+        ]
       }
     },
     {
@@ -56,8 +93,10 @@
       "paint": {
         "fill-color": [
           "case",
-          ["==", ["get", "class"], "primary"], "#e41a1c",
-          ["==", ["get", "class"], "secondary"], "#377eb8",
+          ["==", ["get", "class"], "primary"],
+          "#e41a1c",
+          ["==", ["get", "class"], "secondary"],
+          "#377eb8",
           "#999999"
         ]
       }
@@ -78,7 +117,17 @@
       "source": "dummy",
       "source-layer": "road",
       "paint": {
-        "line-color": ["interpolate", ["linear"], ["zoom"], 0, "#ffffb2", 10, "#fd8d3c", 22, "#bd0026"],
+        "line-color": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          0,
+          "#ffffb2",
+          10,
+          "#fd8d3c",
+          22,
+          "#bd0026"
+        ],
         "line-width": ["interpolate", ["linear"], ["zoom"], 0, 1, 10, 4, 22, 16]
       }
     },
@@ -88,7 +137,15 @@
       "source": "dummy",
       "source-layer": "road",
       "paint": {
-        "line-color": ["step", ["zoom"], "#d9f0a3", 8, "#78c679", 14, "#238443"],
+        "line-color": [
+          "step",
+          ["zoom"],
+          "#d9f0a3",
+          8,
+          "#78c679",
+          14,
+          "#238443"
+        ],
         "line-width": ["step", ["zoom"], 1, 8, 4, 14, 10]
       }
     },
@@ -98,8 +155,24 @@
       "source": "dummy",
       "source-layer": "road",
       "paint": {
-        "line-color": ["match", ["get", "class"], "primary", "#e41a1c", "secondary", "#377eb8", "#999999"],
-        "line-width": ["match", ["get", "class"], "primary", 12, "secondary", 3, 1]
+        "line-color": [
+          "match",
+          ["get", "class"],
+          "primary",
+          "#e41a1c",
+          "secondary",
+          "#377eb8",
+          "#999999"
+        ],
+        "line-width": [
+          "match",
+          ["get", "class"],
+          "primary",
+          12,
+          "secondary",
+          3,
+          1
+        ]
       }
     },
     {
@@ -110,14 +183,18 @@
       "paint": {
         "line-color": [
           "case",
-          ["==", ["get", "class"], "primary"], "#e41a1c",
-          ["==", ["get", "class"], "secondary"], "#377eb8",
+          ["==", ["get", "class"], "primary"],
+          "#e41a1c",
+          ["==", ["get", "class"], "secondary"],
+          "#377eb8",
           "#999999"
         ],
         "line-width": [
           "case",
-          ["==", ["get", "class"], "primary"], 12,
-          ["==", ["get", "class"], "secondary"], 3,
+          ["==", ["get", "class"], "primary"],
+          12,
+          ["==", ["get", "class"], "secondary"],
+          3,
           1
         ]
       }

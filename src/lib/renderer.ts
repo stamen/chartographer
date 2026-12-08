@@ -71,7 +71,7 @@ function changesShape(
 }
 
 export class RenderQueue {
-	private queue: RenderJob[] = [];
+	private queue: (RenderJob & { priority: boolean })[] = [];
 	private busy = false;
 	// Typed as MapLibre's Map for both renderers — every method used here
 	// exists with the same signature on Mapbox GL's Map too.
@@ -86,9 +86,19 @@ export class RenderQueue {
 	// so this is rare and cheaper than per-renderer in-place update paths).
 	private mapKey: string | null = null;
 
-	enqueue(job: Omit<RenderJob, 'resolve' | 'reject'>): Promise<string> {
+	/**
+	 * Queue a render. `priority` jobs (e.g. a layer the user just expanded)
+	 * go ahead of every normal job, but stay in order among themselves.
+	 */
+	enqueue(job: Omit<RenderJob, 'resolve' | 'reject'>, priority = false): Promise<string> {
 		return new Promise((resolve, reject) => {
-			this.queue.push({ ...job, resolve, reject });
+			const entry = { ...job, resolve, reject, priority };
+			if (priority) {
+				const firstNormal = this.queue.findIndex((queued) => !queued.priority);
+				this.queue.splice(firstNormal === -1 ? this.queue.length : firstNormal, 0, entry);
+			} else {
+				this.queue.push(entry);
+			}
 			if (!this.busy) this.drain();
 		});
 	}

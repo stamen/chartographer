@@ -5,6 +5,9 @@
 	import { buildLineGeoJSON } from '$lib/geojson';
 	import { RenderQueue } from '$lib/renderer';
 	import LayerBar from '$lib/components/LayerBar.svelte';
+	import LayerVariants from '$lib/components/LayerVariants.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { expandableLayerIds } from '$lib/layerDataFields';
 	import DataConfigModal from '$lib/components/DataConfigModal.svelte';
 	import BackgroundSwatch from '$lib/components/BackgroundSwatch.svelte';
 
@@ -14,6 +17,17 @@
 	// any already-finished renders are still cached and reused (see
 	// renderCache.ts), so nothing is lost by tearing this down.
 	onDestroy(() => queue.destroy());
+
+	// Layers whose per-data-field variants are shown (see LayerVariants.svelte).
+	const expanded = new SvelteSet<string>();
+	// Only layers that branch on a data field get an expand toggle.
+	let expandable = $derived(
+		styleStore.current ? expandableLayerIds(styleStore.current) : new Set<string>()
+	);
+	function toggleExpanded(id: string) {
+		if (expanded.has(id)) expanded.delete(id);
+		else expanded.add(id);
+	}
 
 	// ---------------------------------------------------------------------------
 	// Lines page
@@ -82,7 +96,19 @@
 				geojson={lineGeoJSON}
 				height={100}
 				{queue}
+				expanded={expanded.has(layer.id)}
+				onLabelClick={expandable.has(layer.id) ? () => toggleExpanded(layer.id) : undefined}
 			/>
+			{#if expanded.has(layer.id)}
+				<LayerVariants
+					layerId={layer.id}
+					layerType="line"
+					layout={layer.layout}
+					paint={layer.paint}
+					height={100}
+					{queue}
+				/>
+			{/if}
 		{/each}
 	</BackgroundSwatch>
 {/if}
