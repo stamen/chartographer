@@ -143,6 +143,9 @@ export class RenderQueue {
 
 			const style = {
 				version: 8 as const,
+				// No animated paint changes — every in-place setPaintProperty
+				// would otherwise tween over 300ms, and 'idle' waits it out.
+				transition: { duration: 0, delay: 0 },
 				// Style validation rejects an explicit `undefined` value for
 				// these — they must be either a real string or the key absent
 				// entirely (fill/line jobs never set them).
@@ -168,7 +171,13 @@ export class RenderQueue {
 				zoom: fitZoom,
 				renderWorldCopies: false,
 				interactive: false,
-				attributionControl: false as const
+				attributionControl: false as const,
+				// No symbol-placement fade-in (300ms by default, on every page,
+				// not just symbols) — 'idle' would wait for it to finish.
+				// Together with the zero transition above, this cut per-bar
+				// render time from ~300–600ms to ~30–40ms with pixel-identical
+				// output.
+				fadeDuration: 0
 			};
 
 			if (job.renderer === 'mapbox') {
